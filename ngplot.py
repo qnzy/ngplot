@@ -404,32 +404,47 @@ def parse_raw_file(path):
 def _find_signal(plot, name):
     """
     Look up a signal name in plot.data, case-insensitively.
-    Tries: exact, lowercased, v(name), i(name), name without v()/i() wrapper.
-    Returns the key as stored in plot.data, or None.
+
+    If the user provides a bare node name (no v()/i() prefix) and both
+    v(name) and i(name) exist, returns None and prints a warning — the user
+    must be explicit about which one they want.
+
+    If the user provides a fully qualified name (v(out), i(r1), etc.) it is
+    matched directly with no ambiguity check.
     """
-    # Build a lowercase lookup table
     lut = {k.lower(): k for k in plot.data}
+    nl  = name.lower()
 
-    candidates = [
-        name,
-        name.lower(),
-        f"v({name.lower()})",
-        f"i({name.lower()})",
-        f"v({name})",
-        f"i({name})",
-    ]
-    # Also try stripping v() or i() wrapper if user provided it
-    stripped = name.lower()
-    for prefix in ("v(", "i("):
-        if stripped.startswith(prefix) and stripped.endswith(")"):
-            stripped = stripped[len(prefix):-1]
-            candidates.append(stripped)
-            candidates.append(f"v({stripped})")
-            candidates.append(f"i({stripped})")
+    # --- User gave an explicit v() or i() wrapper: match directly ---
+    has_prefix = (nl.startswith("v(") or nl.startswith("i(")) and nl.endswith(")")
+    if has_prefix:
+        # Try exact, then strip outer wrapper and retry bare name
+        if nl in lut:
+            return lut[nl]
+        # Also try bare name in case raw file stores without wrapper
+        stripped = nl[2:-1]
+        if stripped in lut:
+            return lut[stripped]
+        return None
 
-    for c in candidates:
-        if c.lower() in lut:
-            return lut[c.lower()]
+    # --- Bare name: check for ambiguity before resolving ---
+    bare_match  = nl in lut
+    v_candidate = f"v({nl})"
+    i_candidate = f"i({nl})"
+    v_match     = v_candidate in lut
+    i_match     = i_candidate in lut
+
+    if v_match and i_match:
+        print(f"Warning: '{name}' is ambiguous — both v({name}) and i({name}) "
+              f"exist. Use the explicit form.", file=sys.stderr)
+        return None
+
+    if bare_match:
+        return lut[nl]
+    if v_match:
+        return lut[v_candidate]
+    if i_match:
+        return lut[i_candidate]
     return None
 
 
@@ -531,8 +546,10 @@ def build_figure(all_plots, col_names):
                 color = colors[curve_i]
                 key = _find_signal(plot, sig_name)
                 if key is None:
-                    if pi == 0:
-                        missing.append(_file_label(filepath))
+                    label = _file_label(filepath)
+                    tag   = label if len(plots) == 1 else f"{label}[{pi}]"
+                    missing.append(tag)
+                    print(f"Warning: '{sig_name}' not found in {tag}", file=sys.stderr)
                     continue
                 freq = np.real(plot.x)
                 y    = plot.data[key]
@@ -572,8 +589,10 @@ def build_figure(all_plots, col_names):
                 color = colors[curve_i]
                 key = _find_signal(plot, sig_name)
                 if key is None:
-                    if pi == 0:
-                        missing.append(_file_label(filepath))
+                    label = _file_label(filepath)
+                    tag   = label if len(plots) == 1 else f"{label}[{pi}]"
+                    missing.append(tag)
+                    print(f"Warning: '{sig_name}' not found in {tag}", file=sys.stderr)
                     continue
                 x = plot.x
                 y = np.real(plot.data[key])

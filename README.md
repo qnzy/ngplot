@@ -49,7 +49,17 @@ ngplot.py sim.raw -col v(out) -png bode.png
 ## Signal name matching
 
 Signal names are matched case-insensitively. The `v()` / `i()` wrapper is
-optional: `v(out)`, `out`, and `OUT` all resolve to the same trace.
+optional when it is unambiguous: if only `v(out)` exists, specifying `out`
+resolves to it. Similarly for `i(out)`.
+
+If **both** `v(out)` and `i(out)` are present in the raw file, using the bare
+name `out` is ambiguous — ngplot prints a warning and skips that trace. Use
+the explicit form:
+
+```bash
+ngplot.py sim.raw -col v(out)   # voltage at node out
+ngplot.py sim.raw -col i(out)   # current through out
+```
 
 ## Analysis types
 
